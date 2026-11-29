@@ -1,0 +1,45 @@
+{
+  "name": "actiondeck",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Self-hosted GitHub Actions Control Panel",
+  "author": {
+    "name": "TheSytx",
+    "url": "https://github.com/TheSytx"
+  },
+  "homepage": "https://github.com/TheSytx/ActionDeck#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheSytx/ActionDeck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/TheSytx/ActionDeck/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "dashboard",
+    "self-hosted",
+    "docker",
+    "ci-cd",
+    "devops"
+  ],
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c green,cyan \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
+    "type-check": "npm run type-check --workspace=shared && npm run type-check --workspace=server && npm run type-check --workspace=client",
+    "start": "npm run start --workspace=server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,27 @@
+services:
+  actiondeck:
+    image: ghcr.io/thesytx/actiondeck:latest
+    # Uncomment the line below (and comment out `image`) to build locally instead:
+    # build: .
+    container_name: actiondeck
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATA_DIR=/app/data
+      # Set to true when serving behind an HTTPS reverse proxy
+      - COOKIE_SECURE=false
+      # Optional: disable GitHub release version checks
+      # - DISABLE_UPDATE_CHECK=true
+      # Optional: pre-seed instance without using the /setup web wizard
+      # - ADMIN_PASSWORD=change-this-strong-password
+      # - GITHUB_TOKEN=github_pat_xxxxxxxxxxxxxxxxxxxx
+      # - APP_SECRET=optional-64-char-hex-encryption-key
+      # - GITHUB_WEBHOOK_SECRET=optional-webhook-signing-secret
+    volumes:
+      - actiondeck_data:/app/data
+
+volumes:
+  actiondeck_data:
