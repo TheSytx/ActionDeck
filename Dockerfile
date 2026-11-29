@@ -1,4 +1,4 @@
-# Stage 1: Build shared, server, and client + compile native better-sqlite3
+# Stage 1: Build shared, server, and client bundles
 FROM node:22-alpine AS builder
 
 RUN apk add --no-cache python3 make g++
@@ -18,10 +18,24 @@ COPY client ./client
 
 RUN npm run build
 
-# Stage 2: Minimal production runtime (~50-80 MB RAM)
+# Stage 2: Install strictly server + shared production dependencies & compile native better-sqlite3
+FROM node:22-alpine AS prod-deps
+
+RUN apk add --no-cache python3 make g++
+
+WORKDIR /app
+
+COPY package.json ./
+COPY shared/package.json ./shared/
+COPY server/package.json ./server/
+
+RUN node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.workspaces=['shared','server']; delete p.devDependencies; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));" \
+  && npm install --omit=dev
+
+# Stage 3: Minimal production runtime (~50-80 MB RAM)
 FROM node:22-alpine AS runner
 
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=1.0.2
 
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -39,17 +53,17 @@ WORKDIR /app
 
 RUN addgroup -S actiondeck && adduser -S actiondeck -G actiondeck
 
-# Copy workspace manifests, compiled assets, and production node_modules (including native better-sqlite3)
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/shared/package.json ./shared/package.json
-COPY --from=builder /app/server/package.json ./server/package.json
+COPY --from=prod-deps /app/package.json ./package.json
+COPY --from=prod-deps /app/shared/package.json ./shared/package.json
+COPY --from=prod-deps /app/server/package.json ./server/package.json
+COPY --from=prod-deps /app/node_modules ./node_modules
 
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/server/dist ./server/dist
 COPY --from=builder /app/client/dist ./client/dist
-COPY --from=builder /app/node_modules ./node_modules
 
-RUN npm prune --omit=dev --workspaces=false || true
+# Verify critical runtime ESM modules resolve cleanly at build time
+RUN node -e "Promise.all([import('express'), import('better-sqlite3'), import('@actiondeck/shared')]).then(() => console.log('Runtime imports verified'))"
 
 RUN mkdir -p /app/data && chown -R actiondeck:actiondeck /app/data
 
