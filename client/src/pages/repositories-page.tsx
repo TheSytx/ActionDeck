@@ -70,9 +70,7 @@ export function RepositoriesPage() {
     onSuccess: (_res, repo) => {
       toast({
         variant: 'success',
-        groupKey: 'repo-pinned',
         title: 'Repository pinned',
-        pluralTitle: (count) => `${count} repositories pinned`,
         description: `${repo.fullName} workflows and recent runs synced.`,
       });
       queryClient.invalidateQueries({ queryKey: ['repositories'] });
@@ -96,9 +94,7 @@ export function RepositoriesPage() {
     onSuccess: () => {
       toast({
         variant: 'info',
-        groupKey: 'repo-unpinned',
         title: 'Repository unpinned',
-        pluralTitle: (count) => `${count} repositories unpinned`,
         description: 'Removed from active synchronization.',
       });
       queryClient.invalidateQueries({ queryKey: ['repositories'] });

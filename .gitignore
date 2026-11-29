@@ -6,6 +6,7 @@ dist/
 client/dist/
 server/dist/
 shared/dist/
+*.tsbuildinfo
 
 # Local SQLite databases & encryption secrets
 *.db

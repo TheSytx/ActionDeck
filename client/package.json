@@ -1,6 +1,6 @@
 {
   "name": "@actiondeck/client",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -27,6 +27,7 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.5",
     "recharts": "^2.15.1",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.0.1"
   },
   "devDependencies": {
