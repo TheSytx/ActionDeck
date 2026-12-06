@@ -67,6 +67,7 @@ export function initializeDatabase(): void {
       state TEXT NOT NULL DEFAULT 'active',
       html_url TEXT NOT NULL,
       badge_url TEXT,
+      is_starred INTEGER NOT NULL DEFAULT 0,
       supports_dispatch INTEGER NOT NULL DEFAULT 0,
       dispatch_inputs_json TEXT NOT NULL DEFAULT '[]',
       yaml_sha TEXT,
@@ -125,6 +126,14 @@ export function initializeDatabase(): void {
       updated_at TEXT NOT NULL
     );
   `);
+
+  // Idempotent column migrations for existing SQLite databases
+  const workflowColumns = sqlite
+    .prepare("PRAGMA table_info('workflows')")
+    .all() as Array<{ name: string }>;
+  if (!workflowColumns.some((col) => col.name === 'is_starred')) {
+    sqlite.exec('ALTER TABLE workflows ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0;');
+  }
 }
 
 export const db = drizzle(sqlite, { schema });

@@ -85,6 +85,7 @@ export interface WorkflowDto {
   path: string;
   state: string;
   htmlUrl: string;
+  isStarred: boolean;
   supportsDispatch: boolean;
   dispatchInputs: WorkflowDispatchInput[];
   lastRunId: number | null;

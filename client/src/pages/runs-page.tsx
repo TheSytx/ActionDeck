@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  ChevronDown,
   GitBranch,
   GitCommitHorizontal,
   Loader2,
@@ -25,6 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { StatusBadge } from '@/components/status-badge';
 import { useToast } from '@/components/ui/toast';
 
@@ -224,7 +231,7 @@ export function RunsPage() {
                 {runs.map((run) => {
                   const norm = normalizeRunStatus(run.status, run.conclusion);
                   const isActive = norm === 'in_progress';
-                  const isFailed = norm === 'failed';
+                  const hasFailedOptions = norm === 'failed' || norm === 'cancelled';
 
                   return (
                     <tr key={run.id} className="hover:bg-[#18181b] transition-colors">
@@ -285,11 +292,12 @@ export function RunsPage() {
                         {formatDuration(run.durationMs)}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex justify-end w-[96px]">
                           {isActive ? (
                             <Button
                               variant="danger"
                               size="sm"
+                              className="w-full justify-center"
                               onClick={() =>
                                 runActionMutation.mutate({ id: run.id, action: 'cancel' })
                               }
@@ -299,38 +307,60 @@ export function RunsPage() {
                               <Square className="h-3 w-3 fill-current" />
                               Cancel
                             </Button>
-                          ) : (
-                            <>
-                              {isFailed && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() =>
+                          ) : hasFailedOptions ? (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  disabled={runActionMutation.isPending}
+                                  className="group inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-[#222226] bg-[#111113] px-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-[#2e2e34] hover:bg-[#18181b] hover:text-white focus:outline-none focus:border-[#10b981] data-[state=open]:border-[#10b981] data-[state=open]:ring-1 data-[state=open]:ring-[#05d7a0]/30 disabled:pointer-events-none disabled:opacity-45"
+                                >
+                                  <RotateCw className="h-3 w-3 text-zinc-400" />
+                                  <span>Re-run</span>
+                                  <ChevronDown className="h-3 w-3 text-zinc-400 transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-[#05d7a0]" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-44">
+                                <DropdownMenuItem
+                                  onSelect={() =>
                                     runActionMutation.mutate({
                                       id: run.id,
                                       action: 're-run-failed',
                                     })
                                   }
-                                  disabled={runActionMutation.isPending}
-                                  title="Re-run failed jobs"
+                                  className="gap-2"
                                 >
-                                  <RotateCcw className="h-3 w-3" />
-                                  Failed
-                                </Button>
-                              )}
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() =>
-                                  runActionMutation.mutate({ id: run.id, action: 're-run' })
-                                }
-                                disabled={runActionMutation.isPending}
-                                title="Re-run all jobs"
-                              >
-                                <RotateCw className="h-3 w-3" />
-                                Re-run
-                              </Button>
-                            </>
+                                  <RotateCcw className="h-3.5 w-3.5 text-[#f59e0b]" />
+                                  <span>Re-run failed jobs</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() =>
+                                    runActionMutation.mutate({
+                                      id: run.id,
+                                      action: 're-run',
+                                    })
+                                  }
+                                  className="gap-2"
+                                >
+                                  <RotateCw className="h-3.5 w-3.5 text-[#05d7a0]" />
+                                  <span>Re-run all jobs</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full justify-center"
+                              onClick={() =>
+                                runActionMutation.mutate({ id: run.id, action: 're-run' })
+                              }
+                              disabled={runActionMutation.isPending}
+                              title="Re-run all jobs"
+                            >
+                              <RotateCw className="h-3 w-3" />
+                              Re-run
+                            </Button>
                           )}
                         </div>
                       </td>

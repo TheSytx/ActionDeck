@@ -67,6 +67,7 @@ export const workflows = sqliteTable(
     state: text('state').notNull().default('active'),
     htmlUrl: text('html_url').notNull(),
     badgeUrl: text('badge_url'),
+    isStarred: integer('is_starred', { mode: 'boolean' }).notNull().default(false),
     supportsDispatch: integer('supports_dispatch', { mode: 'boolean' }).notNull().default(false),
     dispatchInputsJson: text('dispatch_inputs_json').notNull().default('[]'),
     yamlSha: text('yaml_sha'),

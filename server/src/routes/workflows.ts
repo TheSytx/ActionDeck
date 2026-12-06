@@ -38,6 +38,7 @@ workflowsRouter.get('/', (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
   const statusFilter = typeof req.query.status === 'string' ? req.query.status.toLowerCase() : 'all';
   const dispatchableOnly = req.query.dispatchable === 'true';
+  const starredOnly = req.query.starred === 'true';
   const sortBy = typeof req.query.sort === 'string' ? req.query.sort : 'recent';
 
   const rows = db
@@ -83,6 +84,7 @@ workflowsRouter.get('/', (req, res) => {
       path: row.wf.path,
       state: row.wf.state,
       htmlUrl: row.wf.htmlUrl,
+      isStarred: row.wf.isStarred,
       supportsDispatch: row.wf.supportsDispatch,
       dispatchInputs: parseInputsJson(row.wf.dispatchInputsJson),
       lastRunId: latest?.id ?? null,
@@ -100,6 +102,9 @@ workflowsRouter.get('/', (req, res) => {
   if (dispatchableOnly) {
     items = items.filter((w) => w.supportsDispatch);
   }
+  if (starredOnly) {
+    items = items.filter((w) => w.isStarred);
+  }
   if (statusFilter !== 'all') {
     items = items.filter(
       (w) => normalizeRunStatus(w.lastRunStatus, w.lastRunConclusion) === statusFilter
@@ -114,35 +119,77 @@ workflowsRouter.get('/', (req, res) => {
     );
   }
 
-  if (sortBy === 'name') {
-    items.sort((a, b) => a.name.localeCompare(b.name));
-  } else if (sortBy === 'repo') {
-    items.sort((a, b) => a.repoFullName.localeCompare(b.repoFullName) || a.name.localeCompare(b.name));
-  } else if (sortBy === 'status') {
-    const statusWeight: Record<string, number> = {
-      in_progress: 0,
-      failed: 1,
-      success: 2,
-      cancelled: 3,
-      idle: 4,
-    };
-    items.sort((a, b) => {
+  const statusWeight: Record<string, number> = {
+    in_progress: 0,
+    failed: 1,
+    success: 2,
+    cancelled: 3,
+    idle: 4,
+  };
+
+  items.sort((a, b) => {
+    const starDiff = Number(b.isStarred) - Number(a.isStarred);
+    if (starDiff !== 0) {
+      return starDiff;
+    }
+
+    if (sortBy === 'name') {
+      return a.name.localeCompare(b.name);
+    }
+    if (sortBy === 'repo') {
+      return a.repoFullName.localeCompare(b.repoFullName) || a.name.localeCompare(b.name);
+    }
+    if (sortBy === 'status') {
       const aNorm = normalizeRunStatus(a.lastRunStatus, a.lastRunConclusion);
       const bNorm = normalizeRunStatus(b.lastRunStatus, b.lastRunConclusion);
       return (
         (statusWeight[aNorm] ?? 9) - (statusWeight[bNorm] ?? 9) ||
         a.name.localeCompare(b.name)
       );
-    });
-  } else {
-    items.sort((a, b) => {
-      const aTime = a.lastRunAt ? Date.parse(a.lastRunAt) : 0;
-      const bTime = b.lastRunAt ? Date.parse(b.lastRunAt) : 0;
-      return bTime - aTime || a.name.localeCompare(b.name);
-    });
-  }
+    }
+
+    const aTime = a.lastRunAt ? Date.parse(a.lastRunAt) : 0;
+    const bTime = b.lastRunAt ? Date.parse(b.lastRunAt) : 0;
+    return bTime - aTime || a.name.localeCompare(b.name);
+  });
 
   res.json({ workflows: items });
+});
+
+const toggleStarSchema = z
+  .object({
+    starred: z.boolean().optional(),
+  })
+  .optional();
+
+workflowsRouter.patch('/:id/star', (req, res, next) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isFinite(id)) {
+      throw new HttpError(400, 'Invalid workflow ID.');
+    }
+
+    const existing = db.select().from(workflows).where(eq(workflows.id, id)).get();
+    if (!existing) {
+      throw new HttpError(404, 'Workflow not found.');
+    }
+
+    const parsedBody = toggleStarSchema.parse(req.body);
+    const nextStarred =
+      parsedBody?.starred !== undefined ? parsedBody.starred : !existing.isStarred;
+
+    db.update(workflows)
+      .set({ isStarred: nextStarred })
+      .where(eq(workflows.id, id))
+      .run();
+
+    res.json({
+      id: existing.id,
+      isStarred: nextStarred,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 workflowsRouter.get('/:id/inputs', async (req, res, next) => {

@@ -10,11 +10,16 @@ import {
   RefreshCw,
   RotateCw,
   Search,
+  Star,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
-import type { PinnedRepositoryDto, WorkflowDto } from '@actiondeck/shared';
+import {
+  normalizeRunStatus,
+  type PinnedRepositoryDto,
+  type WorkflowDto,
+} from '@actiondeck/shared';
 import { apiRequest } from '@/lib/api';
-import { formatRelativeTime } from '@/lib/utils';
+import { cn, formatRelativeTime } from '@/lib/utils';
 import { useDispatchModal, usePageHeader } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,6 +56,48 @@ const SORT_LABELS: Record<WorkflowSortOption, string> = {
   repo: 'Repository',
 };
 
+const STATUS_WEIGHT: Record<string, number> = {
+  in_progress: 0,
+  failed: 1,
+  success: 2,
+  cancelled: 3,
+  idle: 4,
+};
+
+function sortWorkflowList(
+  list: WorkflowDto[],
+  sortBy: WorkflowSortOption
+): WorkflowDto[] {
+  return [...list].sort((a, b) => {
+    const starDiff = Number(b.isStarred) - Number(a.isStarred);
+    if (starDiff !== 0) {
+      return starDiff;
+    }
+
+    if (sortBy === 'name') {
+      return a.name.localeCompare(b.name);
+    }
+    if (sortBy === 'repo') {
+      return (
+        a.repoFullName.localeCompare(b.repoFullName) ||
+        a.name.localeCompare(b.name)
+      );
+    }
+    if (sortBy === 'status') {
+      const aNorm = normalizeRunStatus(a.lastRunStatus, a.lastRunConclusion);
+      const bNorm = normalizeRunStatus(b.lastRunStatus, b.lastRunConclusion);
+      return (
+        (STATUS_WEIGHT[aNorm] ?? 9) - (STATUS_WEIGHT[bNorm] ?? 9) ||
+        a.name.localeCompare(b.name)
+      );
+    }
+
+    const aTime = a.lastRunAt ? Date.parse(a.lastRunAt) : 0;
+    const bTime = b.lastRunAt ? Date.parse(b.lastRunAt) : 0;
+    return bTime - aTime || a.name.localeCompare(b.name);
+  });
+}
+
 export function WorkflowsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -60,6 +107,7 @@ export function WorkflowsPage() {
   const repoIdFilter = searchParams.get('repoId') ?? 'all';
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [dispatchableOnly, setDispatchableOnly] = React.useState(false);
+  const [starredOnly, setStarredOnly] = React.useState(false);
   const [sortBy, setSortBy] = React.useState<WorkflowSortOption>('recent');
   const [search, setSearch] = React.useState('');
 
@@ -79,16 +127,60 @@ export function WorkflowsPage() {
     if (dispatchableOnly) {
       params.set('dispatchable', 'true');
     }
+    if (starredOnly) {
+      params.set('starred', 'true');
+    }
     if (search.trim()) {
       params.set('search', search.trim());
     }
     params.set('sort', sortBy);
     return params.toString();
-  }, [repoIdFilter, statusFilter, dispatchableOnly, search, sortBy]);
+  }, [repoIdFilter, statusFilter, dispatchableOnly, starredOnly, search, sortBy]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['workflows', queryString],
     queryFn: () => apiRequest<{ workflows: WorkflowDto[] }>(`/api/workflows?${queryString}`),
+  });
+
+  const starMutation = useMutation({
+    mutationFn: ({ id, starred }: { id: number; starred: boolean }) =>
+      apiRequest<{ id: number; isStarred: boolean }>(`/api/workflows/${id}/star`, {
+        method: 'PATCH',
+        body: JSON.stringify({ starred }),
+      }),
+    onMutate: async ({ id, starred }) => {
+      await queryClient.cancelQueries({ queryKey: ['workflows', queryString] });
+      const previous = queryClient.getQueryData<{ workflows: WorkflowDto[] }>([
+        'workflows',
+        queryString,
+      ]);
+
+      if (previous) {
+        const updatedList = previous.workflows
+          .map((wf) => (wf.id === id ? { ...wf, isStarred: starred } : wf))
+          .filter((wf) => (!starredOnly ? true : wf.isStarred));
+
+        queryClient.setQueryData<{ workflows: WorkflowDto[] }>(
+          ['workflows', queryString],
+          { workflows: sortWorkflowList(updatedList, sortBy) }
+        );
+      }
+
+      return { previous };
+    },
+    onError: (err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(['workflows', queryString], context.previous);
+      }
+      toast({
+        variant: 'error',
+        title: 'Failed to update star',
+        description: err instanceof Error ? err.message : 'Unexpected error',
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['workflows'] });
+    },
   });
 
   const syncAllMutation = useMutation({
@@ -222,6 +314,28 @@ export function WorkflowsPage() {
           </SelectContent>
         </Select>
 
+        <button
+          type="button"
+          onClick={() => setStarredOnly((prev) => !prev)}
+          aria-pressed={starredOnly}
+          className={cn(
+            'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors focus-emerald',
+            starredOnly
+              ? 'border-[#f59e0b]/45 bg-[#f59e0b]/10 text-amber-200'
+              : 'border-[#222226] bg-[#111113] text-zinc-300 hover:border-[#2e2e34] hover:bg-[#18181b]'
+          )}
+        >
+          <Star
+            className={cn(
+              'h-3.5 w-3.5 transition-colors',
+              starredOnly
+                ? 'text-[#f59e0b] fill-[#f59e0b]'
+                : 'text-zinc-500'
+            )}
+          />
+          <span>Starred</span>
+        </button>
+
         <div className="flex h-9 items-center gap-2 rounded-md border border-[#222226] bg-[#111113] px-3">
           <Switch
             id="dispatchable-only"
@@ -273,10 +387,18 @@ export function WorkflowsPage() {
           </div>
         ) : workflows.length === 0 ? (
           <div className="py-14 text-center space-y-2.5">
-            <WorkflowIcon className="h-8 w-8 text-zinc-600 mx-auto" />
-            <p className="text-sm font-medium text-zinc-300">No workflows found</p>
+            {starredOnly ? (
+              <Star className="h-8 w-8 text-zinc-600 mx-auto" />
+            ) : (
+              <WorkflowIcon className="h-8 w-8 text-zinc-600 mx-auto" />
+            )}
+            <p className="text-sm font-medium text-zinc-300">
+              {starredOnly ? 'No starred workflows yet' : 'No workflows found'}
+            </p>
             <p className="text-xs text-zinc-500">
-              Pin a repository with GitHub Actions or adjust your current filters.
+              {starredOnly
+                ? 'Click the star icon on any workflow row to keep it at the top of your list.'
+                : 'Pin a repository with GitHub Actions or adjust your current filters.'}
             </p>
           </div>
         ) : (
@@ -284,7 +406,8 @@ export function WorkflowsPage() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[#222226] text-xs font-medium text-zinc-500">
-                  <th className="px-5 py-3">Workflow</th>
+                  <th className="pl-4 pr-1 py-3 w-9" aria-label="Favorite" />
+                  <th className="px-3 py-3">Workflow</th>
                   <th className="px-4 py-3">Repository</th>
                   <th className="px-4 py-3">Last Status</th>
                   <th className="px-4 py-3">Trigger</th>
@@ -295,7 +418,31 @@ export function WorkflowsPage() {
               <tbody className="divide-y divide-[#222226]">
                 {workflows.map((wf) => (
                   <tr key={wf.id} className="hover:bg-[#18181b] transition-colors">
-                    <td className="px-5 py-3.5">
+                    <td className="pl-4 pr-1 py-3.5 align-middle">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          starMutation.mutate({ id: wf.id, starred: !wf.isStarred })
+                        }
+                        aria-label={
+                          wf.isStarred
+                            ? `Remove ${wf.name} from starred`
+                            : `Star ${wf.name}`
+                        }
+                        title={wf.isStarred ? 'Unstar workflow' : 'Star workflow'}
+                        className="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[#222226] focus-emerald"
+                      >
+                        <Star
+                          className={cn(
+                            'h-4 w-4 transition-colors',
+                            wf.isStarred
+                              ? 'text-[#f59e0b] fill-[#f59e0b]'
+                              : 'text-zinc-600 hover:text-zinc-300'
+                          )}
+                        />
+                      </button>
+                    </td>
+                    <td className="px-3 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#26262b] bg-[#141417] text-zinc-400">
                           <WorkflowIcon className="h-4 w-4" />
