@@ -377,14 +377,64 @@ export async function fetchJobLogs(
   }
 
   const octokit = getActiveOctokit();
-  const response = await octokit.request(
-    'GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs',
-    {
+  let response: { data: unknown };
+
+  const requestLogs = () =>
+    octokit.request('GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs', {
       owner,
       repo,
       job_id: jobId,
+    });
+
+  try {
+    response = await requestLogs();
+  } catch (err) {
+    const status =
+      err && typeof err === 'object' && 'status' in err
+        ? Number((err as { status?: unknown }).status)
+        : 0;
+
+    if (status === 410) {
+      throw new HttpError(
+        410,
+        'Job logs have expired and are no longer retained by GitHub (default log retention is 90 days).'
+      );
     }
-  );
+    if (status === 404) {
+      throw new HttpError(
+        404,
+        'Job logs are not available yet. GitHub publishes logs once the runner starts streaming or completes.'
+      );
+    }
+    if (status === 403) {
+      const msg =
+        err && typeof err === 'object' && 'message' in err
+          ? String((err as { message?: unknown }).message).toLowerCase()
+          : '';
+      if (msg.includes('rate limit')) {
+        throw err;
+      }
+      throw new HttpError(
+        403,
+        'Your GitHub token does not have permission to download job logs (requires Actions: Read).'
+      );
+    }
+
+    // Retry once on transient GitHub 5xx responses
+    if (status >= 500 && status < 600) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      try {
+        response = await requestLogs();
+      } catch {
+        throw new HttpError(
+          502,
+          'GitHub returned a temporary server error while downloading job logs. Try refreshing in a moment.'
+        );
+      }
+    } else {
+      throw err;
+    }
+  }
 
   let rawText = '';
   if (typeof response.data === 'string') {

@@ -35,7 +35,7 @@ RUN node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package
 # Stage 3: Minimal production runtime (~50-80 MB RAM)
 FROM node:22-alpine AS runner
 
-ARG APP_VERSION=1.0.3
+ARG APP_VERSION=1.0.4
 
 ENV NODE_ENV=production
 ENV PORT=3000

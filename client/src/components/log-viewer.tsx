@@ -1,5 +1,7 @@
 import * as React from 'react';
 import {
+  AlertCircle,
+  Archive,
   ArrowDownToLine,
   Clock,
   Copy,
@@ -9,6 +11,7 @@ import {
   WrapText,
 } from 'lucide-react';
 import type { JobLogResponse, WorkflowJobDto } from '@actiondeck/shared';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { StatusBadge } from './status-badge';
 import {
@@ -298,10 +301,32 @@ export function LogViewer({
             <span>Loading job logs from GitHub...</span>
           </div>
         ) : logError ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center px-6">
-            <p className="text-sm font-medium text-zinc-300">Logs not available yet</p>
-            <p className="text-xs text-zinc-500 max-w-md">{logError.message}</p>
-          </div>
+          (() => {
+            const status = logError instanceof ApiError ? logError.status : 0;
+            const isExpired = status === 410;
+            const isPending = status === 404;
+            const title = isExpired
+              ? 'Job logs have expired'
+              : isPending
+                ? 'Logs not available yet'
+                : 'Unable to load job logs';
+
+            return (
+              <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center px-6">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#222226] bg-[#111113] text-zinc-400">
+                  {isExpired ? (
+                    <Archive className="h-4 w-4 text-zinc-400" />
+                  ) : isPending ? (
+                    <Clock className="h-4 w-4 text-[#f59e0b]" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 text-red-400" />
+                  )}
+                </div>
+                <p className="text-sm font-medium text-zinc-200">{title}</p>
+                <p className="text-xs text-zinc-500 max-w-md font-sans">{logError.message}</p>
+              </div>
+            );
+          })()
         ) : filteredLines.length === 0 ? (
           <div className="flex h-full items-center justify-center text-xs text-zinc-500">
             {search.trim() ? 'No log lines match your search.' : 'No log output recorded for this job.'}

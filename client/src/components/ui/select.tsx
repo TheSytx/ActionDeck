@@ -35,7 +35,7 @@ export const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        'relative z-50 max-h-72 min-w-[10rem] overflow-hidden rounded-md border border-[#222226] bg-[#111113] text-zinc-100 shadow-2xl shadow-black/70',
+        'relative z-50 flex max-h-72 min-w-[10rem] flex-col overflow-hidden rounded-md border border-[#222226] bg-[#111113] text-zinc-100 shadow-2xl shadow-black/70',
         position === 'popper' &&
           'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
         className
@@ -45,7 +45,7 @@ export const SelectContent = React.forwardRef<
     >
       <SelectPrimitive.Viewport
         className={cn(
-          'p-1',
+          'dropdown-scroll max-h-[280px] overflow-y-auto p-1',
           position === 'popper' &&
             'w-full min-w-[var(--radix-select-trigger-width)]'
         )}

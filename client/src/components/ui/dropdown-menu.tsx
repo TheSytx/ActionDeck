@@ -17,7 +17,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[11rem] overflow-hidden rounded-md border border-[#222226] bg-[#111113] p-1 text-zinc-100 shadow-2xl shadow-black/70',
+        'dropdown-scroll z-50 max-h-72 min-w-[11rem] overflow-y-auto rounded-md border border-[#222226] bg-[#111113] p-1 text-zinc-100 shadow-2xl shadow-black/70',
         className
       )}
       {...props}
