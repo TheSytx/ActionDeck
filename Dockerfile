@@ -1,16 +1,16 @@
-# Stage 1: Build shared, server, and client bundles
-FROM node:22-alpine AS builder
+# Stage 1: Build shared, server, and client bundles on native build host CPU
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
-COPY package.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY shared/package.json ./shared/
 COPY server/package.json ./server/
 COPY client/package.json ./client/
 
-RUN npm install
+RUN npm ci
 
 COPY shared ./shared
 COPY server ./server
@@ -18,19 +18,20 @@ COPY client ./client
 
 RUN npm run build
 
-# Stage 2: Install strictly server + shared production dependencies & compile native better-sqlite3
+# Stage 2: Install strictly server + shared production dependencies on target platform (amd64/arm64)
 FROM node:22-alpine AS prod-deps
 
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
 COPY server/package.json ./server/
+COPY client/package.json ./client/
 
-RUN node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.workspaces=['shared','server']; delete p.devDependencies; fs.writeFileSync('package.json', JSON.stringify(p, null, 2));" \
-  && npm install --omit=dev
+RUN npm ci --omit=dev --workspace=@actiondeck/shared --workspace=@actiondeck/server \
+  && npm cache clean --force
 
 # Stage 3: Minimal production runtime (~50-80 MB RAM)
 FROM node:22-alpine AS runner
