@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" alt="ActionDeck Logo" width="88" height="88" />
+<img src="docs/assets/logo.png" alt="ActionDeck Logo" width="88" height="88" />
 
 # ActionDeck
 
